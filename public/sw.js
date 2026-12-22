@@ -1,0 +1,4 @@
+const NAME="cafe-counter-v5";
+self.addEventListener("install",e=>{e.waitUntil(caches.open(NAME).then(c=>c.addAll(["/icon-192.png","/icon-512.png","/manifest.webmanifest"])));self.skipWaiting()});
+self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==NAME).map(k=>caches.delete(k)))));self.clients.claim()});
+self.addEventListener("fetch",e=>{const r=e.request;if(r.method!=="GET"||new URL(r.url).origin!==self.location.origin||r.url.includes("/api/"))return;if(r.mode==="navigate"){e.respondWith(fetch(r).catch(()=>new Response("<h1>You are offline</h1><p>Reconnect to access live orders. No payments or stock changes are accepted offline.</p>",{headers:{"Content-Type":"text/html"}})));return;}if(/\.(png|svg|webmanifest|woff2|css|js)(\?|$)/.test(r.url)){e.respondWith(fetch(r).then(y=>{if(y.ok){let z=y.clone();caches.open(NAME).then(c=>c.put(r,z))}return y}).catch(()=>caches.match(r)))}})
