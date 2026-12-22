@@ -1,9 +1,15 @@
-import { env } from "cloudflare:workers";
 import { createClerkClient } from "@clerk/backend";
 import { seal,unseal,normalizeEmail,validCode,assertLinkedIdentity,assertInviteIdentity,assertSession,assertOwnerEmail } from "../../../lib/clerk-link.mjs";
 export const dynamic = "force-dynamic";
 const headers={"Cache-Control":"no-store","Content-Type":"application/json"};
-const e=()=>env as unknown as Record<string,string>;
+async function getEnv():Promise<Record<string,string>>{
+ const base=(typeof process!=="undefined"&&process.env?process.env:{}) as Record<string,string>;
+ try{
+  const mod=["cloudflare","workers"].join(":");
+  const cf=await import(/* @vite-ignore */ /* webpackIgnore: true */ mod);
+  return {...base,...(cf?.env||{})};
+ }catch{return base}
+}
 const reply=(obj:Record<string,unknown>,status=200)=>Response.json(obj,{status,headers});
 const sheetsConfigured=(x:Record<string,string>)=>!!(x.CAFE_APPS_SCRIPT_URL&&x.CAFE_BRIDGE_SECRET);
 const clerkConfigured=(x:Record<string,string>)=>!!(x.CLERK_PUBLISHABLE_KEY&&x.CLERK_SECRET_KEY&&/^[0-9a-f]{64}$/i.test(x.CAFE_CLERK_LINK_KEY||"")&&x.CAFE_OWNER_EMAIL);
@@ -15,9 +21,9 @@ async function sheets(x:Record<string,string>,payload:Record<string,unknown>){
  const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,bridgeSecret:x.CAFE_BRIDGE_SECRET}),redirect:"follow",signal:AbortSignal.timeout(25000)});
  if(!res.ok)throw Error("Google Sheets service unavailable");return await res.json() as {ok:boolean;error?:string;token?:string;code?:string;data?:{user?:{id:string;role:string};[key:string]:unknown};[key:string]:unknown};
 }
-export async function GET(){const x=e(),clerk=clerkConfigured(x);return reply({configured:sheetsConfigured(x),clerkConfigured:clerk,...(clerk?{clerkPublishableKey:x.CLERK_PUBLISHABLE_KEY}:{})})}
+export async function GET(){const x=await getEnv(),clerk=clerkConfigured(x);return reply({configured:sheetsConfigured(x),clerkConfigured:clerk,...(clerk?{clerkPublishableKey:x.CLERK_PUBLISHABLE_KEY}:{})})}
 export async function POST(req:Request){
- const x=e();if(!sheetsConfigured(x))return apiError("Google Sheets backend is not connected.",503);
+ const x=await getEnv();if(!sheetsConfigured(x))return apiError("Google Sheets backend is not connected.",503);
  const origin=new URL(req.url).origin;if(req.headers.get("origin")!==origin)return apiError("Invalid origin",403);
  try{
   const body=await req.text();if(body.length>80000)return apiError("Request too large",413);const input=JSON.parse(body);if(!input||typeof input!=="object"||typeof input.action!=="string")return apiError("Invalid request");
